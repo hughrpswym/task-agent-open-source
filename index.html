@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Task Dashboard</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --accent: #6366f1;
+    --accent-hover: #818cf8;
+    --high: #ef4444;
+    --medium: #f59e0b;
+    --low: #22c55e;
+    --complete: #334155;
+    --radius: 8px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+  /* Layout */
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  header h1 { font-size: 18px; font-weight: 600; letter-spacing: -.3px; }
+  header span { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 24px; }
+
+  /* Stats bar */
+  .stats { display: flex; gap: 16px; margin-bottom: 28px; flex-wrap: wrap; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 20px; flex: 1; min-width: 100px; }
+  .stat-value { font-size: 28px; font-weight: 700; }
+  .stat-label { font-size: 12px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: .5px; }
+  .stat.high .stat-value { color: var(--high); }
+  .stat.medium .stat-value { color: var(--medium); }
+  .stat.low .stat-value { color: var(--low); }
+
+  /* Controls */
+  .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  select, input[type=text] { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius); padding: 8px 12px; font-size: 14px; }
+  select:focus, input:focus { outline: none; border-color: var(--accent); }
+  input[type=text] { flex: 1; min-width: 160px; }
+
+  /* Buttons */
+  .btn { padding: 8px 16px; border-radius: var(--radius); border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all .15s; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .btn-ghost:hover { color: var(--text); border-color: var(--muted); }
+  .btn-danger { background: transparent; color: var(--high); border: 1px solid transparent; }
+  .btn-danger:hover { border-color: var(--high); background: rgba(239,68,68,.1); }
+
+  /* Task list */
+  .task-list { display: flex; flex-direction: column; gap: 8px; }
+  .task-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: flex; gap: 12px; align-items: flex-start; transition: border-color .15s; }
+  .task-card:hover { border-color: #3a3d4a; }
+  .task-card.complete { border-left: 3px solid var(--low); }
+  .task-card.complete:hover { border-color: var(--low); }
+  .task-card.complete .task-title.done { text-decoration: line-through; color: var(--muted); }
+  .task-card.complete .task-body { opacity: .75; }
+  .task-card.complete .task-actions { opacity: 1; }
+  .task-card.in_progress { border-left: 3px solid var(--accent); }
+  .task-card.blocked { border-left: 3px solid var(--high); }
+
+  /* Priority dot */
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+  .dot.high { background: var(--high); }
+  .dot.medium { background: var(--medium); }
+  .dot.low { background: var(--low); }
+
+  .task-body { flex: 1; min-width: 0; }
+  .task-title { font-weight: 500; font-size: 15px; line-height: 1.3; }
+  .task-title.done { text-decoration: line-through; color: var(--muted); }
+  .task-desc { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.5; }
+  .task-meta { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
+  .badge.high { background: rgba(239,68,68,.15); color: var(--high); }
+  .badge.medium { background: rgba(245,158,11,.15); color: var(--medium); }
+  .badge.low { background: rgba(34,197,94,.15); color: var(--low); }
+  .badge.status { background: var(--border); color: var(--muted); }
+  .badge.outreach { background: rgba(99,102,241,.15); color: var(--accent-hover); }
+  .task-date { font-size: 11px; color: var(--muted); }
+
+  .task-actions { display: flex; gap: 4px; flex-shrink: 0; }
+
+  /* Empty */
+  .empty { text-align: center; padding: 64px 24px; color: var(--muted); }
+  .empty svg { margin-bottom: 16px; opacity: .4; }
+  .empty p { font-size: 15px; }
+
+  /* Modal */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .modal-backdrop.open { opacity: 1; pointer-events: all; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px; width: 100%; max-width: 520px; transform: translateY(10px); transition: transform .2s; }
+  .modal-backdrop.open .modal { transform: translateY(0); }
+  .modal h2 { font-size: 17px; margin-bottom: 20px; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .field input, .field textarea, .field select { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius); padding: 9px 12px; font-size: 14px; font-family: var(--font); resize: vertical; }
+  .field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .field textarea { min-height: 90px; }
+  .modal-footer { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+  .checkbox-row { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+  .checkbox-row input { width: auto; }
+
+  /* Log panel */
+  .log-toggle { color: var(--muted); font-size: 13px; cursor: pointer; margin-top: 32px; display: flex; align-items: center; gap: 6px; user-select: none; }
+  .log-toggle:hover { color: var(--text); }
+  .log-panel { display: none; margin-top: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  .log-panel.open { display: block; }
+  .log-panel pre { font-size: 12px; color: var(--muted); white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow-y: auto; font-family: "SF Mono", monospace; line-height: 1.6; }
+
+  /* GitHub badge */
+  .badge.github { background: rgba(14,165,233,.15); color: #38bdf8; text-decoration: none; }
+  .badge.github:hover { background: rgba(14,165,233,.3); }
+
+  /* Review badge */
+  .badge.review { background: rgba(249,115,22,.2); color: #fb923c; text-decoration: none; cursor: pointer; border: 1px solid rgba(249,115,22,.4); }
+  .badge.review:hover { background: rgba(249,115,22,.35); }
+
+  /* Output viewer modal */
+  .output-modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.8); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 24px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .output-modal-backdrop.open { opacity: 1; pointer-events: all; }
+  .output-modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 780px; max-height: 85vh; display: flex; flex-direction: column; transform: translateY(10px); transition: transform .2s; }
+  .output-modal-backdrop.open .output-modal { transform: translateY(0); }
+  .output-modal-header { padding: 20px 24px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+  .output-modal-header h3 { font-size: 16px; font-weight: 600; }
+  .output-modal-links { display: flex; gap: 10px; align-items: center; }
+  .output-modal-body { padding: 24px; overflow-y: auto; flex: 1; }
+  .output-modal-body pre { font-size: 13px; color: var(--text); white-space: pre-wrap; word-break: break-word; line-height: 1.7; font-family: "SF Mono", "Fira Code", monospace; }
+  .output-modal-body .md-content { font-size: 14px; line-height: 1.7; }
+  .output-modal-body .md-content h1,.md-content h2,.md-content h3 { margin: 16px 0 8px; font-weight: 600; }
+  .output-modal-body .md-content h2 { font-size: 15px; color: var(--accent-hover); border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+  .output-modal-body .md-content p { margin-bottom: 10px; }
+  .output-modal-body .md-content ul,.md-content ol { margin: 8px 0 10px 20px; }
+  .output-modal-body .md-content li { margin-bottom: 4px; }
+  .output-modal-body .md-content code { background: var(--border); padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+  .output-modal-body .md-content table { border-collapse: collapse; width: 100%; margin-bottom: 12px; }
+  .output-modal-body .md-content th,.md-content td { border: 1px solid var(--border); padding: 7px 12px; font-size: 13px; }
+  .output-modal-body .md-content th { background: var(--bg); font-weight: 600; }
+  .output-modal-body .md-content hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+  .output-modal-body .md-content blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); margin: 10px 0; }
+  .stat.review-due .stat-value { color: #fb923c; }
+
+  /* Sync button */
+  .btn-sync { background: transparent; color: #38bdf8; border: 1px solid rgba(14,165,233,.4); }
+  .btn-sync:hover { background: rgba(14,165,233,.1); border-color: #38bdf8; }
+  .btn-sync.syncing { opacity: .6; pointer-events: none; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Attachments */
+  .upload-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 20px 16px; text-align: center; cursor: pointer; color: var(--muted); font-size: 13px; transition: border-color .15s, background .15s; user-select: none; }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(99,102,241,.06); color: var(--text); }
+  .upload-zone input[type=file] { display: none; }
+  .upload-zone-disabled { border: 2px dashed var(--border); border-radius: var(--radius); padding: 14px 16px; text-align: center; color: var(--muted); font-size: 13px; opacity: .5; }
+  .attachment-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .attachment-chip { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px 3px 8px; font-size: 12px; color: var(--text); }
+  .attachment-chip a { color: var(--text); text-decoration: none; }
+  .attachment-chip a:hover { color: var(--accent-hover); }
+  .attachment-chip .rm { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 0 0 2px; line-height: 1; }
+  .attachment-chip .rm:hover { color: var(--high); }
+  .attach-badge { font-size: 11px; padding: 2px 7px; border-radius: 20px; background: rgba(99,102,241,.15); color: var(--accent-hover); cursor: pointer; border: none; font-weight: 500; }
+  .attach-badge:hover { background: rgba(99,102,241,.3); }
+  .card-attachments { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+  .card-attach-chip { display: flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 20px; padding: 2px 9px; font-size: 11px; color: var(--muted); }
+  .card-attach-chip a { color: var(--muted); text-decoration: none; }
+  .card-attach-chip a:hover { color: var(--accent-hover); }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 600px) { .stats { flex-direction: column; } .task-actions { flex-direction: column; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div><h1>Task Dashboard <span id="task-count"></span></h1></div>
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-sync" id="sync-btn" onclick="triggerSync()" title="Sync with GitHub">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:middle;margin-right:4px"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>
+      Sync GitHub
+    </button>
+    <button class="btn btn-primary" onclick="openModal()">+ New Task</button>
+  </div>
+</header>
+
+<main>
+  <div class="stats">
+    <div class="stat high"><div class="stat-value" id="s-high">0</div><div class="stat-label">High</div></div>
+    <div class="stat medium"><div class="stat-value" id="s-medium">0</div><div class="stat-label">Medium</div></div>
+    <div class="stat low"><div class="stat-value" id="s-low">0</div><div class="stat-label">Low</div></div>
+    <div class="stat"><div class="stat-value" id="s-complete">0</div><div class="stat-label">Complete</div></div>
+    <div class="stat review-due" style="cursor:pointer" onclick="document.getElementById('filter-status').value='';document.getElementById('search').value='';filterReview();render()">
+      <div class="stat-value" id="s-review">0</div><div class="stat-label">Needs Review</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <input type="text" id="search" placeholder="Search tasks…" oninput="render()">
+    <select id="filter-priority" onchange="render()">
+      <option value="">All priorities</option>
+      <option value="high">High</option>
+      <option value="medium">Medium</option>
+      <option value="low">Low</option>
+    </select>
+    <select id="filter-status" onchange="render()">
+      <option value="active">Active</option>
+      <option value="">All</option>
+      <option value="pending">Pending</option>
+      <option value="in_progress">In progress</option>
+      <option value="complete">Complete</option>
+    </select>
+  </div>
+
+  <div class="task-list" id="task-list"></div>
+
+  <div class="log-toggle" onclick="toggleLog()">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>
+    Activity log
+  </div>
+  <div class="log-panel" id="log-panel">
+    <pre id="log-content">Loading…</pre>
+  </div>
+</main>
+
+<!-- Output Viewer Modal -->
+<div class="output-modal-backdrop" id="output-modal" onclick="closeOutputOnBackdrop(event)">
+  <div class="output-modal">
+    <div class="output-modal-header">
+      <h3 id="output-modal-title">Deliverable</h3>
+      <div class="output-modal-links">
+        <a id="output-gh-link" class="badge github" href="#" target="_blank" rel="noopener" style="display:none">View on GitHub</a>
+        <button class="btn btn-sm btn-ghost" onclick="closeOutputModal()">✕ Close</button>
+      </div>
+    </div>
+    <div class="output-modal-body">
+      <div class="md-content" id="output-modal-content">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modal" onclick="closeOnBackdrop(event)">
+  <div class="modal">
+    <h2 id="modal-title">New Task</h2>
+    <div class="field"><label>Title *</label><input id="f-title" type="text" placeholder="What needs doing?"></div>
+    <div class="field"><label>Description</label><textarea id="f-desc" placeholder="Details, context, links…"></textarea></div>
+    <div class="field">
+      <label>Priority</label>
+      <select id="f-priority">
+        <option value="high">🔴 High</option>
+        <option value="medium" selected>🟡 Medium</option>
+        <option value="low">🟢 Low</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Status</label>
+      <select id="f-status">
+        <option value="pending">Pending</option>
+        <option value="in_progress">In Progress</option>
+        <option value="blocked">Blocked</option>
+        <option value="complete">Complete</option>
+      </select>
+    </div>
+    <div class="field">
+      <label class="checkbox-row">
+        <input type="checkbox" id="f-outreach">
+        Involves outreach / contact with other people
+      </label>
+    </div>
+    <div class="field" id="attach-field">
+      <label>Attachments</label>
+      <div id="upload-zone" class="upload-zone" onclick="document.getElementById('file-input').click()" ondragover="onDragOver(event)" ondragleave="onDragLeave(event)" ondrop="onDrop(event)">
+        <input type="file" id="file-input" multiple accept=".csv,.xlsx,.xls,.pdf,.docx,.pptx,.txt,.md,.json,.png,.jpg,.jpeg,.webp,.gif" onchange="onFileSelect(event)">
+        📎 Drop files here or click to browse<br>
+        <span style="font-size:11px;opacity:.6">CSV, XLSX, PDF, DOCX, images and more — max 50 MB each</span>
+      </div>
+      <div class="attachment-list" id="modal-attach-list"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveTask()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let tasks = [];
+let editingId = null;
+
+async function load() {
+  const res = await fetch("/api/tasks");
+  tasks = await res.json();
+  updateStats();
+  render();
+}
+
+let reviewFilter = false;
+function filterReview() { reviewFilter = true; }
+
+function updateStats() {
+  const pending = tasks.filter(t => t.status !== "complete");
+  document.getElementById("s-high").textContent    = pending.filter(t => t.priority === "high").length;
+  document.getElementById("s-medium").textContent  = pending.filter(t => t.priority === "medium").length;
+  document.getElementById("s-low").textContent     = pending.filter(t => t.priority === "low").length;
+  document.getElementById("s-complete").textContent= tasks.filter(t => t.status === "complete").length;
+  document.getElementById("s-review").textContent  = tasks.filter(t => t.needs_review).length;
+  const active = pending.length;
+  document.getElementById("task-count").textContent = active ? `· ${active} active` : "";
+}
+
+function render() {
+  const q        = document.getElementById("search").value.toLowerCase();
+  const fPrio    = document.getElementById("filter-priority").value;
+  const fStatus  = document.getElementById("filter-status").value;
+  const list     = document.getElementById("task-list");
+
+  let filtered = tasks.filter(t => {
+    if (reviewFilter) { reviewFilter = false; return !!t.needs_review; }
+    if (q && !t.title.toLowerCase().includes(q) && !t.description.toLowerCase().includes(q)) return false;
+    if (fPrio && t.priority !== fPrio) return false;
+    if (fStatus === "active" && t.status === "complete") return false;
+    if (fStatus && fStatus !== "active" && t.status !== fStatus) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = `<div class="empty">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+      <p>No tasks here.</p></div>`;
+    return;
+  }
+
+  list.innerHTML = filtered.map(t => `
+    <div class="task-card ${t.status}${t.needs_review ? ' needs-review-card' : ''}">
+      <div class="dot ${t.priority}"></div>
+      <div class="task-body">
+        <div class="task-title ${t.status === 'complete' ? 'done' : ''}">${esc(t.title)}</div>
+        ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ""}
+        <div class="task-meta">
+          <span class="badge ${t.priority}">${t.priority}</span>
+          <span class="badge status">${t.status.replace("_", " ")}</span>
+          ${t.involves_outreach ? `<span class="badge outreach">outreach</span>` : ""}
+          ${t.needs_review ? `<span class="badge review" onclick="openOutput('${t.id}','${esc(t.title)}','${esc(t.github_issue_url||'')}')">⚑ Needs Review</span>` : ""}
+          ${t.github_issue_number ? `<a class="badge github" href="${esc(t.github_issue_url)}" target="_blank" rel="noopener">⬡ #${t.github_issue_number}</a>` : ""}
+          <span class="task-date">${fmtDate(t.created_at)}</span>
+          ${t.notes && !t.output_file ? `<span class="task-date" title="${esc(t.notes)}">· ${esc(t.notes.length > 80 ? t.notes.slice(0,80)+'…' : t.notes)}</span>` : ""}
+        </div>
+        ${(t.attachments && t.attachments.length) ? `
+        <div class="card-attachments">
+          ${t.attachments.map(a => `<span class="card-attach-chip">📎 <a href="/api/tasks/${t.id}/attachments/${encodeURIComponent(a.filename)}" download="${esc(a.original_name)}">${esc(a.original_name)}</a></span>`).join("")}
+        </div>` : ""}
+      </div>
+      <div class="task-actions">
+        ${t.output_file ? `<button class="btn btn-sm btn-ghost" style="color:#fb923c;border-color:rgba(249,115,22,.4)" onclick="openOutput('${t.id}','${esc(t.title)}','${esc(t.github_issue_url||'')}')">View Output</button>` : ""}
+        ${t.status === "complete"
+          ? `<button class="btn btn-sm btn-ghost" style="color:var(--low);border-color:rgba(34,197,94,.4)" onclick="reopenTask('${t.id}')" title="Reopen task">↩ Reopen</button>`
+          : `<button class="btn btn-sm btn-ghost" onclick="markDone('${t.id}')">✓</button>`}
+        <button class="btn btn-sm btn-ghost" onclick="openModal('${t.id}')">Edit</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteTask('${t.id}')">✕</button>
+      </div>
+    </div>`).join("");
+}
+
+function esc(s) {
+  return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function fmtDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+async function markDone(id) {
+  await fetch(`/api/tasks/${id}`, { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({status:"complete"}) });
+  await load();
+}
+
+async function reopenTask(id) {
+  await fetch(`/api/tasks/${id}`, { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify({status:"pending", completed_at: null, needs_review: false}) });
+  await load();
+}
+
+async function deleteTask(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!confirm(`Delete "${t?.title}"?`)) return;
+  await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+  await load();
+}
+
+function openModal(id) {
+  editingId = id || null;
+  document.getElementById("modal-title").textContent = id ? "Edit Task" : "New Task";
+  const t = id ? tasks.find(x => x.id === id) : null;
+  document.getElementById("f-title").value    = t?.title || "";
+  document.getElementById("f-desc").value     = t?.description || "";
+  document.getElementById("f-priority").value = t?.priority || "medium";
+  document.getElementById("f-status").value   = t?.status || "pending";
+  document.getElementById("f-outreach").checked = !!t?.involves_outreach;
+
+  // Attachments — only enabled when editing an existing task
+  const attachField = document.getElementById("attach-field");
+  const zone        = document.getElementById("upload-zone");
+  if (id) {
+    zone.style.display = "";
+    renderModalAttachments(id, t?.attachments || []);
+  } else {
+    zone.style.display = "none";
+    document.getElementById("modal-attach-list").innerHTML =
+      `<p style="font-size:12px;color:var(--muted);margin-top:6px">Save the task first, then reopen to attach files.</p>`;
+  }
+
+  document.getElementById("modal").classList.add("open");
+  setTimeout(() => document.getElementById("f-title").focus(), 50);
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+  editingId = null;
+}
+
+function closeOnBackdrop(e) {
+  if (e.target.id === "modal") closeModal();
+}
+
+async function saveTask() {
+  const title = document.getElementById("f-title").value.trim();
+  if (!title) { document.getElementById("f-title").focus(); return; }
+  const body = {
+    title,
+    description:      document.getElementById("f-desc").value.trim(),
+    priority:         document.getElementById("f-priority").value,
+    status:           document.getElementById("f-status").value,
+    involves_outreach: document.getElementById("f-outreach").checked,
+  };
+  if (editingId) {
+    await fetch(`/api/tasks/${editingId}`, { method: "PUT", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  } else {
+    await fetch("/api/tasks", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+  }
+  closeModal();
+  await load();
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeModal(); closeOutputModal(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === "k") { openModal(); e.preventDefault(); }
+});
+
+// ── Output viewer ──────────────────────────────────────────────────────────
+
+async function openOutput(taskId, title, ghUrl) {
+  document.getElementById("output-modal-title").textContent = title || "Deliverable";
+  document.getElementById("output-modal-content").innerHTML = "<em style='color:var(--muted)'>Loading…</em>";
+  const ghLink = document.getElementById("output-gh-link");
+  if (ghUrl) { ghLink.href = ghUrl; ghLink.style.display = ""; }
+  else { ghLink.style.display = "none"; }
+  document.getElementById("output-modal").classList.add("open");
+
+  try {
+    const res = await fetch(`/api/tasks/${taskId}/output`);
+    if (!res.ok) {
+      document.getElementById("output-modal-content").innerHTML = `<em style='color:var(--muted)'>No output file found yet.</em>`;
+      return;
+    }
+    const { content } = await res.json();
+    document.getElementById("output-modal-content").innerHTML = renderMd(content);
+  } catch(e) {
+    document.getElementById("output-modal-content").innerHTML = `<em style='color:var(--high)'>Error loading output: ${esc(e.message)}</em>`;
+  }
+}
+
+function closeOutputModal() {
+  document.getElementById("output-modal").classList.remove("open");
+}
+
+function closeOutputOnBackdrop(e) {
+  if (e.target.id === "output-modal") closeOutputModal();
+}
+
+function renderMd(text) {
+  // Simple markdown → HTML renderer for the output viewer
+  return text
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/^### (.+)$/gm, "<h3>$1</h3>")
+    .replace(/^## (.+)$/gm, "<h2>$1</h2>")
+    .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(/`(.+?)`/g, "<code>$1</code>")
+    .replace(/^---$/gm, "<hr>")
+    .replace(/^\&gt; (.+)$/gm, "<blockquote>$1</blockquote>")
+    .replace(/^\- (.+)$/gm, "<li>$1</li>")
+    .replace(/(<li>.*<\/li>)/s, "<ul>$1</ul>")
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" style="color:var(--accent-hover)">$1</a>')
+    .replace(/\n\n/g, "</p><p>")
+    .replace(/^(?!<[hublp]|<hr|<block)(.+)$/gm, "<p>$1</p>")
+    .replace(/<p><\/p>/g, "");
+}
+
+async function toggleLog() {
+  const panel = document.getElementById("log-panel");
+  panel.classList.toggle("open");
+  if (panel.classList.contains("open")) {
+    const res = await fetch("/api/log");
+    const { log } = await res.json();
+    document.getElementById("log-content").textContent = log || "(empty)";
+  }
+}
+
+async function triggerSync() {
+  const btn = document.getElementById("sync-btn");
+  btn.classList.add("syncing");
+  btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:middle;margin-right:4px;animation:spin 1s linear infinite"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>Syncing…`;
+  try {
+    const res  = await fetch("/api/github-sync", { method: "POST" });
+    const data = await res.json();
+    if (data.error) { alert("Sync error: " + data.error); }
+    else { await load(); }
+  } catch(e) {
+    alert("Sync failed: " + e.message);
+  } finally {
+    btn.classList.remove("syncing");
+    btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="vertical-align:middle;margin-right:4px"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/><path d="M20.49 15a9 9 0 0 1-14.85 3.36L1 14"/></svg>Sync GitHub`;
+  }
+}
+
+// ── Attachments ────────────────────────────────────────────────────────────
+
+function renderModalAttachments(taskId, attachments) {
+  const list = document.getElementById("modal-attach-list");
+  if (!attachments.length) { list.innerHTML = ""; return; }
+  list.innerHTML = attachments.map(a => `
+    <span class="attachment-chip">
+      📎 <a href="/api/tasks/${taskId}/attachments/${encodeURIComponent(a.filename)}" download="${esc(a.original_name)}">${esc(a.original_name)}</a>
+      <button class="rm" onclick="removeAttachment('${taskId}','${esc(a.filename)}')" title="Remove">×</button>
+    </span>`).join("");
+}
+
+async function uploadFile(taskId, file) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await fetch(`/api/tasks/${taskId}/attachments`, { method: "POST", body: fd });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    alert(`Upload failed: ${err.error || res.statusText}`);
+    return false;
+  }
+  return true;
+}
+
+async function handleFiles(files) {
+  if (!editingId) return;
+  let any = false;
+  for (const file of files) {
+    const ok = await uploadFile(editingId, file);
+    if (ok) any = true;
+  }
+  if (any) {
+    await load();
+    const t = tasks.find(x => x.id === editingId);
+    renderModalAttachments(editingId, t?.attachments || []);
+  }
+}
+
+function onFileSelect(e) { handleFiles(e.target.files); e.target.value = ""; }
+
+function onDragOver(e) {
+  e.preventDefault();
+  document.getElementById("upload-zone").classList.add("drag-over");
+}
+function onDragLeave(e) {
+  document.getElementById("upload-zone").classList.remove("drag-over");
+}
+function onDrop(e) {
+  e.preventDefault();
+  document.getElementById("upload-zone").classList.remove("drag-over");
+  handleFiles(e.dataTransfer.files);
+}
+
+async function removeAttachment(taskId, filename) {
+  await fetch(`/api/tasks/${taskId}/attachments/${encodeURIComponent(filename)}`, { method: "DELETE" });
+  await load();
+  const t = tasks.find(x => x.id === taskId);
+  renderModalAttachments(taskId, t?.attachments || []);
+}
+
+load();
+setInterval(load, 15000); // refresh every 15s
+</script>
+</body>
+</html>

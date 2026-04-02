@@ -1,0 +1,8 @@
+{
+  "github_token": "ghp_your_personal_access_token_here",
+  "github_username": "your-github-username",
+  "default_assignee": "your-github-username",
+  "org": "your-org-or-username",
+  "repo": "your-repo-name",
+  "project_name": "Your Project Board Name"
+}

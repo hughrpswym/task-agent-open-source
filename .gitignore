@@ -1,0 +1,10 @@
+github_config.json
+tasks.json
+tasks.log
+server.pid
+server.stdout.log
+outputs/
+uploads/
+__pycache__/
+*.pyc
+.DS_Store
